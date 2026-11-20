@@ -299,6 +299,21 @@ class StudentAccount(BankAccount):
         if self.max_withdrawal < amount:
             raise ValueError("Over the withdrawal limit!")
 
+ACCOUNT_TYPES = {
+    "basic": BankAccount,
+    "savings": SavingsAccount,
+    "checking": CheckingAccount,
+    "student": StudentAccount
+}
+
+def create_account(account_type: str, owner: str, balance=0, **options):
+    """Create the right account type from a text kind, e.g. "savings"."""
+    key = account_type.lower().strip()
+    try:
+        cls = ACCOUNT_TYPES[key]
+    except KeyError:
+        raise ValueError(f"Unknown account type {account_type!r}") from None
+    return cls(owner, balance, **options)
 
 if __name__ == '__main__':
     pass

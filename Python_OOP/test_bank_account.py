@@ -3,11 +3,13 @@
 Run from the folder that contains bank_account.py:
     pytest -v test_bank_account.py
 """
+from nis import match
 from cmath import log
 from Python_OOP_polymorphism.Overriding import B
 import pytest
 from Python_OOP.bank_account import (BankAccount, CheckingAccount, SavingsAccount,
-                                     StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate, LargeWithdrawalAlert, AuditLog)
+                                     StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate,
+                                     LargeWithdrawalAlert, AuditLog, create_account)
 
 # Inputs that are not a positive number. Reused by several tests.
 INVALID_AMOUNTS = [-100, -0.1, 0, None, "100", "abc", True]
@@ -483,3 +485,47 @@ def test_unsubscribe_for_observer_without_subscribe():
     with pytest.raises(ValueError, match="Observer is not subscribed to this account" ):
         dan.unsubscribe(alert)
     assert dan._observers == [log]
+
+@pytest.mark.parametrize("account_type, expected_class", [
+    ("basic", BankAccount),
+    ("savings", SavingsAccount),
+    ("checking", CheckingAccount),
+    ("student", StudentAccount),
+])
+def test_factory_creates_right_type(account_type, expected_class):
+    acc = create_account(account_type, "Ana", 1000)
+    assert type(acc) is expected_class
+
+@pytest.mark.parametrize("account_type, expected_class", [
+    ("basic", BankAccount),
+    ("Savings", SavingsAccount),
+    (" Savings ", SavingsAccount),
+    ("   checking", CheckingAccount),
+    ("student  ", StudentAccount),
+
+])
+def test_factory_ignores_case_and_spaces(account_type, expected_class):
+    # " Savings " → SavingsAccount
+    account = create_account(account_type, "Ana",100)
+    assert type(account) is expected_class
+
+@pytest.mark.parametrize("account_type", ["premium", "basic.", "savings.premium", ""])
+def test_factory_unknown_type(account_type):
+    # "premium" → ValueError, and the message names it
+    with pytest.raises(ValueError, match="Unknown account type"):
+        create_account(account_type , "Ana", 1000)
+
+def test_factory_passes_options():
+    # "checking" with overdraft_limit=300 → acc.overdraft_limit == 300
+    account = create_account(
+        "checking",
+        "Ana",
+        1000,
+        overdraft_limit=300)
+    assert type(account) is CheckingAccount
+    assert account.overdraft_limit == 300
+
+def test_factory_keeps_subclass_rules():
+    # "savings" with 50 → ValueError (below the minimum)
+    with pytest.raises(ValueError, match="Opening balance must be at least"):
+        create_account("savings ", "Ana", 50)
