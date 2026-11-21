@@ -9,7 +9,7 @@ from Python_OOP_polymorphism.Overriding import B
 import pytest
 from Python_OOP.bank_account import (BankAccount, CheckingAccount, SavingsAccount,
                                      StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate,
-                                     LargeWithdrawalAlert, AuditLog, create_account, log_call)
+                                     LargeWithdrawalAlert, AuditLog, create_account, log_call, NoFee)
 
 # Inputs that are not a positive number. Reused by several tests.
 INVALID_AMOUNTS = [-100, -0.1, 0, None, "100", "abc", True]
@@ -253,16 +253,22 @@ def test_checking_cannot_go_past_overdraft_limit():
 
 
 @pytest.mark.parametrize("withdrawal, expected_fee", [
-    (50, 5),  # balance 50: maintenance only
+    (50, 5),    # balance 50: maintenance only
     (150, 15),  # balance -50: maintenance + overdraft penalty
 ])
-def test_checking_month_end_fee(withdrawal, expected_fee):
+def test_checking_default_month_end_fee(withdrawal, expected_fee):
     ion = CheckingAccount("Ion", 100)
     ion.withdraw(withdrawal)
     ion.month_end()
     assert ion.balance == 100 - withdrawal - expected_fee
     assert ion.transactions[-1] == f"fee {expected_fee}"
 
+def test_checking_uses_injected_fee_strategy():
+    ion = CheckingAccount("Ion", 100, fee_strategy=NoFee())
+    ion.withdraw(150)
+    ion.month_end()
+    assert ion.balance == -50
+    assert "fee" not in ion.transactions[-1]
 
 # --------------------------------------------------------------------------
 # StudentAccount

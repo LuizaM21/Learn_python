@@ -296,22 +296,15 @@ class SavingsAccount(BankAccount):
 
 
 class CheckingAccount(BankAccount):
-    def __init__(self, owner, balance=0, overdraft_limit=500):
+    def __init__(self, owner, balance=0, overdraft_limit=500, fee_strategy=None):
         if overdraft_limit < 0:
             raise ValueError(f"Overdraft limit must be 0 or more, got {overdraft_limit}!")
-        super().__init__(owner, balance)
+        super().__init__(owner, balance, fee_strategy= fee_strategy or OverdraftFee())
         self.overdraft_limit = overdraft_limit
 
     def _check_funds(self, amount):
         if self.balance - amount < -self.overdraft_limit:
             raise ValueError("Overdraft limit exceeded")
-
-    def _monthly_fee(self):
-        fee =  5             # maintenance
-        if self.balance < 0:
-            fee +=10         # overdraft penalty
-        return fee
-
 
 
 class StudentAccount(BankAccount):
