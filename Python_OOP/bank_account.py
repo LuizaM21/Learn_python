@@ -1,10 +1,32 @@
 """Creates BankAccount objects, each with its own list of transactions."""
 from typing import Optional
 from abc import ABC, abstractmethod
+import functools
 
 WITHDRAW = "withdraw"
 OVERDRAFT = "overdraft"
 
+def log_call(fn):
+    @functools.wraps(fn)
+    def wrapper(self, *args, **kwargs):
+        try:
+            result_fn = fn(self, *args, **kwargs)
+        except ValueError as e:
+            self.call_log.append(f"{fn.__name__}{args} failed: {e}")
+            raise
+        self.call_log.append(f"{fn.__name__}{args} ok")
+        return result_fn
+    return wrapper
+
+def max_per_call(limit):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(self, *amounts, **kwargs):
+            if all(isinstance(a, (int, float)) for a in amounts) and sum(amounts) > limit:
+                raise ValueError(f"Over the limit of {limit} per call")
+            return func(self, *amounts, **kwargs)
+        return wrapper
+    return decorator
 
 class FeeStrategy(ABC):
     @abstractmethod
@@ -101,6 +123,7 @@ class BankAccount:          # parent (base class)
         self.fee_strategy = fee_strategy if fee_strategy else NoFee()
         self.interest_strategy = interest_strategy if interest_strategy else NoInterest()
         self._observers = []
+        self.call_log= []
         BankAccount.accounts_created += 1
 
     def subscribe(self, observer):
@@ -115,6 +138,8 @@ class BankAccount:          # parent (base class)
         for observer in self._observers:
             observer.update(event, self, amount)
 
+    @log_call
+    @max_per_call(10_000)
     def deposit(self, *amounts, note=None):
         if not amounts:
             raise ValueError("No amounts given!")
@@ -132,6 +157,7 @@ class BankAccount:          # parent (base class)
             else:
                 self.transactions.append(f"deposit {amount}")
 
+    @log_call
     def withdraw(self, *amounts):
         if not amounts:
             raise ValueError("No amounts given")

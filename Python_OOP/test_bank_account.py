@@ -9,7 +9,7 @@ from Python_OOP_polymorphism.Overriding import B
 import pytest
 from Python_OOP.bank_account import (BankAccount, CheckingAccount, SavingsAccount,
                                      StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate,
-                                     LargeWithdrawalAlert, AuditLog, create_account)
+                                     LargeWithdrawalAlert, AuditLog, create_account, log_call)
 
 # Inputs that are not a positive number. Reused by several tests.
 INVALID_AMOUNTS = [-100, -0.1, 0, None, "100", "abc", True]
@@ -529,3 +529,38 @@ def test_factory_keeps_subclass_rules():
     # "savings" with 50 → ValueError (below the minimum)
     with pytest.raises(ValueError, match="Opening balance must be at least"):
         create_account("savings ", "Ana", 50)
+
+def test_log_call_records_success(luiza):
+    luiza.withdraw(30)
+    assert luiza.call_log == ['withdraw(30,) ok']
+
+def test_log_call_records_failure_and_reraises():
+    amount = 500
+    ana = BankAccount("Ana", 100)
+    with pytest.raises(ValueError, match="Insufficient balance for amount"):
+        ana.withdraw(amount)
+    assert ana.call_log == [f"withdraw({amount},) failed: Insufficient balance for amount {amount}!"]
+
+def test_wraps_keeps_method_name():
+    assert log_call(BankAccount.deposit).__name__ == BankAccount.deposit.__name__
+
+def test_deposit_over_limit_rejected():
+    ana =  BankAccount("Ana", 100)
+    with pytest.raises(ValueError, match= "Over the limit of 10000 "):
+        ana.deposit(6_000, 5_000)
+    assert ana.balance == 100
+
+def test_deposit_at_limit_allowed():
+    ana = BankAccount("Ana", 100)
+    ana.deposit(10_000)
+    assert ana.balance == 10_100
+    assert ana.call_log == ["deposit(10000,) ok"]
+    assert ana.transactions == ["deposit 10000"]
+
+def test_rejected_deposit_is_logged():
+    ana = BankAccount("Ana", 100)
+    amount = 20_000
+    with pytest.raises(ValueError, match="Over the limit of 10000 per call"):
+        ana.deposit(amount)
+    assert ana.balance == 100
+    assert ana.call_log == [f"deposit({amount},) failed: Over the limit of 10000 per call"]
