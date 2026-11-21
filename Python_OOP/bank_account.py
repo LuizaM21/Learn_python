@@ -277,6 +277,15 @@ class BankAccount:          # parent (base class)
     def __len__(self):
         return len(self.transactions)
 
+    def __iter__(self):
+        """Lets you write: for t in account: ..."""
+        yield from self.transactions
+
+    def withdrawal_amounts(self):
+        """Yields each withdrawal amount, lazily."""
+        for t in self.transactions:
+            if t.startswith(WITHDRAW):
+                yield float(t.split()[1])
 
 
 class SavingsAccount(BankAccount):
@@ -333,6 +342,32 @@ def create_account(account_type: str, owner: str, balance=0, **options):
     except KeyError:
         raise ValueError(f"Unknown account type {account_type!r}") from None
     return cls(owner, balance, **options)
+
+def read_lines(path):
+    """Yields clean, non-empty lines, skipping # comments."""
+    with open(path) as f:
+        for line in f:                     # a file is itself a lazy iterator
+            line = line.strip()
+            if line and not line.startswith("#"):
+                yield line
+
+
+def parse_accounts(lines, errors):
+    """Turns lines into accounts; bad lines go to `errors` instead of crashing."""
+    for line in lines:
+        try:
+            account = BankAccount.from_string(line)
+        except ValueError as e:
+            errors.append(f"{line!r}: {e}")
+            continue                          # skip to the next line
+        yield account
+
+
+def rich_accounts(accounts, min_balance):
+    """Yields only accounts with balance >= min_balance."""
+    for account in accounts:
+        if account.balance >= min_balance:
+            yield account
 
 if __name__ == '__main__':
     pass

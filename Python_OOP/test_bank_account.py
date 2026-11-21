@@ -9,7 +9,8 @@ from Python_OOP_polymorphism.Overriding import B
 import pytest
 from Python_OOP.bank_account import (BankAccount, CheckingAccount, SavingsAccount,
                                      StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate,
-                                     LargeWithdrawalAlert, AuditLog, create_account, log_call, NoFee)
+                                     LargeWithdrawalAlert, AuditLog, create_account, log_call, NoFee, rich_accounts,
+                                     parse_accounts, read_lines)
 
 # Inputs that are not a positive number. Reused by several tests.
 INVALID_AMOUNTS = [-100, -0.1, 0, None, "100", "abc", True]
@@ -570,3 +571,37 @@ def test_rejected_deposit_is_logged():
         ana.deposit(amount)
     assert ana.balance == 100
     assert ana.call_log == [f"deposit({amount},) failed: Over the limit of 10000 per call"]
+
+
+def test_iterating_account_yields_all_transactions():
+    dan = BankAccount("Dan", 100)
+    dan.deposit(100)
+    dan.withdraw(30, 20)
+    assert list(dan) == ["deposit 100", "withdraw 30", "withdraw 20"]
+
+def test_withdrawal_amounts_is_single_use():
+    dan = BankAccount("Dan", 100)
+    dan.deposit(100)
+    dan.withdraw(30, 20)
+    gen = dan.withdrawal_amounts()
+    assert sum(gen) == 50
+    assert sum(gen) == 0
+
+def test_pipeline_filters_rich_accounts_and_collects_errors(tmp_path):
+    csv_file = tmp_path / "accounts.csv"
+    csv_file.write_text(
+        "# owner,balance\n"
+        "Ana,1500\n"
+        "\n"
+        "Dan,200\n"
+        "broken line\n"
+        "Ion,3000\n"
+    )
+    errors = []
+
+    rich = rich_accounts(parse_accounts(read_lines(csv_file), errors), 1000)
+    owners = [acc.owner for acc in rich]
+
+    assert owners == ["Ana", "Ion"]          # which owners have balance >= 1000?
+    assert len(errors) == 1     # how many lines failed to parse?
+    assert "broken line" in errors[0]
