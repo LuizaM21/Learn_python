@@ -5,12 +5,14 @@ Run from the folder that contains bank_account.py:
 """
 from nis import match
 from cmath import log
+from unittest.mock import Mock, call
+
 from Python_OOP_polymorphism.Overriding import B
 import pytest
 from Python_OOP.bank_account import (BankAccount, CheckingAccount, SavingsAccount,
                                      StudentAccount, FlatFee, OverdraftFee, FeeStrategy, FlatRate, TieredRate,
                                      LargeWithdrawalAlert, AuditLog, create_account, log_call, NoFee, rich_accounts,
-                                     parse_accounts, read_lines)
+                                     parse_accounts, read_lines, WITHDRAW, AccountObserver, OVERDRAFT)
 
 # Inputs that are not a positive number. Reused by several tests.
 INVALID_AMOUNTS = [-100, -0.1, 0, None, "100", "abc", True]
@@ -605,3 +607,69 @@ def test_pipeline_filters_rich_accounts_and_collects_errors(tmp_path):
     assert owners == ["Ana", "Ion"]          # which owners have balance >= 1000?
     assert len(errors) == 1     # how many lines failed to parse?
     assert "broken line" in errors[0]
+
+def test_observer_notified_on_withdraw():
+    observer = Mock(spec=AccountObserver)
+    dan = BankAccount("Dan", 100)
+    dan.subscribe(observer)
+    dan.withdraw(30)
+
+    observer.update.assert_called_once_with(WITHDRAW, dan, 30)
+
+def test_observer_not_notified_on_deposit():
+    observer = Mock(spec=AccountObserver)
+    dan = BankAccount("Dan", 100)
+    dan.subscribe(observer)
+
+    dan.deposit(50)
+
+    observer.update.assert_not_called()
+
+def test_overdraft_notifies_after_withdrawals():
+    observer = Mock(spec=AccountObserver)
+    dan = CheckingAccount("Dan", 100)
+    dan.subscribe(observer)
+
+    dan.withdraw(80, 70)
+
+    assert observer.update.call_args_list == [
+        call(WITHDRAW, dan, 80),
+        call(WITHDRAW, dan, 70),
+        call(OVERDRAFT, dan, -50),
+    ]
+
+def test_month_end_charges_fee_from_strategy():
+    fee = Mock(spec=FeeStrategy)
+    fee.calculate.return_value = 7                # the mock returns 7 when called
+
+    ana = BankAccount("Ana", 100, fee_strategy=fee)
+    ana.month_end()
+
+    assert ana.balance == 93
+    assert ana.transactions[-1] == "fee 7"
+    fee.calculate.assert_called_once_with(100)
+
+def test_month_end_fee_failure_leaves_balance_unchanged():
+    fee = Mock(spec=FeeStrategy)
+    fee.calculate.side_effect = RuntimeError("fee service down")
+
+    ana = BankAccount("Ana", 100, fee_strategy=fee)
+
+    with pytest.raises(RuntimeError, match="fee service down"):
+        ana.month_end()
+
+    assert ana.balance == 100
+    assert "fee" not in " ".join(ana.transactions)
+
+
+def test_month_end_is_atomic_when_fee_fails():
+    fee = Mock(spec=FeeStrategy)
+    fee.calculate.side_effect = RuntimeError("fee service down")
+    ana = BankAccount("Ana", 100, fee_strategy=fee, interest_strategy=FlatRate(0.10))
+    # 1. assert the error is raised
+    with pytest.raises(RuntimeError, match="fee service down"):
+        ana.month_end()
+    # 2. assert the balance is still 100
+    assert ana.balance == 100
+    # 3. assert no "interest" entry was recorded
+    assert ana.transactions == []

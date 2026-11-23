@@ -192,12 +192,13 @@ class BankAccount:          # parent (base class)
             self.transactions.append(f"interest {applied_interest}")
 
     def month_end(self):
-        """The template: same skeleton for every account."""
+        """The template: calculate everything first, then apply (atomic)."""
         interest = self._calculate_interest()       #hook
+        fee = self.fee_strategy.calculate(self.balance + interest)
+
         if interest:
             self.balance += interest
             self.transactions.append(f"interest {interest}")
-        fee = self._monthly_fee()       # hook
         if fee:
             self.balance -= fee             # bank fees skip _check_funds on purpose
             self.transactions.append(f"fee {fee}")
