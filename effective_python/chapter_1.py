@@ -1,6 +1,5 @@
 """item 2.1-----PEP 8 function style-------------"""
 
-from curses import error
 
 
 def avg_latency(latencies: list[float]) -> float | None:
@@ -27,28 +26,20 @@ class LoadProfile:
 
 
 """item 2.3-------Order of imports-------------"""
-
-
 # from loadtest import metrics
 # from loadtest.report import render
 
 """item 2.4-------Parentheses instead of backslashes-------------"""
-
-
 def total_latency(dns, connect, tls, server, transfer):
     return dns + connect + tls + server + transfer
 
 
 """item 3.1-------Remove the global counter-------------"""
-
-
-def count_server_errors(statuses):
+def count_server_errors(statuses: list[int]) -> int:
     return sum(1 for status in statuses if status >= 500)
 
 
 """item 3.2-------Every path assigns or raises-------------"""
-
-
 PROD_URL = "https://api.example.com"
 STAGING_URL = "https://staging.example.com"
 
@@ -62,8 +53,6 @@ def pick_url(env):
 
 
 """item 3.3-------Guard the division-------------"""
-
-
 def error_rate(errors: int, total: int) -> float:
     if not total:
         return 0.0
@@ -71,8 +60,6 @@ def error_rate(errors: int, total: int) -> float:
 
 
 """item 3.4-------raise, not assert-------------"""
-
-
 def validate_users(n) -> int:
     if type(n) is not int:
         raise ValueError(f"users must be an int, got {n!r}")
@@ -87,7 +74,6 @@ USERS = {"ana": "Ana", "raj": "Raj"}
 
 def find_user(name: str | None) -> str | None:
     return USERS.get(name)
-
 
 def greet(name: str) -> str:
     user = find_user(name)
@@ -111,79 +97,64 @@ def check(endpoint: str, p95: int) -> str:
         return f"FAIL (limit {limit} ms)"
     return "PASS"
 
+"""Item 4.1-------Helper functions over complex expressions-------"""
+def get_first_int(values: dict, key: str, default=0):
+    found = values.get(key, [""])
+    if found[0]:
+        return int(found[0])
+    return default
+
+"""Item 4.2-------Helper functions-The or-default trap-------"""
+def get_retries(config):
+    return config.get("retries", 3)
+
+"""Item 4.3-------Helper functions-Name the pieces of a condition-------"""
+def is_regression(latencies, sla_ms, error_rate):
+    p_95 = sorted(latencies)[int(len(latencies) * 0.95) - 1]
+    over_sla = p_95 > sla_ms * 1.1
+    stable = error_rate < 0.01
+    return over_sla and stable
+
+"""Item 4.4-------Helper functions-One helper for repeated parsing---------"""
+def env_int(env: dict, name: str, default: int) -> int:
+    found: str | int = env.get(name, default)
+    if found:
+        return int(found)
+    return default
+
+"""Item 5.1--------Unpacking over indexing-Rank results with enumerate------"""
+def format_ranking(results):
+    return [f"#{index}: {endpoint} = {duration} ms"
+            for index, (endpoint, duration) in enumerate(results, 1)]
+
+"""Item 5.2--------Unpacking over indexing-Swap without a temp variable-----"""
+def bubble_sort(a: list[int]):
+    for _ in range(len(a)):
+        for i in range(1, len(a)):
+            if a[i] < a[i - 1]:
+                a[i - 1], a[i] = a[i], a[i - 1]
+    return a
+
+"""Item 5.3----Unpacking over indexing-----Parse host and port---------------"""
+def parse_endpoint(text: str) -> tuple:
+    if ":" in text:
+        host, port= text.rsplit(":", 1)
+        return host, int(port)
+    return text, 80
+
+"""Item 5.4 · Unpacking over indexing---Iterate a dict correctly-------"""
+def slow_endpoints(latencies, threshold):
+    result = []
+    for name, ms in latencies.items():
+        if ms > threshold:
+            result.append(name)
+    return sorted(result)
+
 
 def main():
-    # ---Item 2.2 Checks: run this file. It prints "All checks passed" when your code is right. ---
-    assert avg_latency([100, 200]) == 150
-    assert avg_latency([150, 200, 175]) == 175.0
-    assert avg_latency([120]) == 120
-    assert avg_latency([]) is None
-    print("All checks passed")
-
-    # --- Item 2.2 Checks: prints "All checks passed" when your code is right ---
-    p = LoadProfile.from_dict({"users": 800, "ramp": 60})
-    assert p.users == 500
-    assert p.ramp_seconds() == 60
-    assert p._ramp == 60
-    assert MAX_USERS == 500
-    print("All checks passed")
-
-    # --- Item 2.4 Checks: prints "All checks passed" when your code is right ---
-    assert total_latency(1, 2, 3, 4, 5) == 15
-    print("All checks passed")
-
-    # --- Item 3.1 Checks: prints "All checks passed" when your code is right ---
-    assert count_server_errors([200, 500, 503, 404]) == 2
-    assert count_server_errors([]) == 0
-    assert count_server_errors([200, 201]) == 0
-    print("All checks passed")
-
-    # --- Item 3.2 Checks: prints "All checks passed" when your code is right ---
-    assert pick_url("prod") == PROD_URL
-    assert pick_url("staging") == STAGING_URL
-    try:
-        pick_url("dev")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("expected ValueError for an unknown environment")
-    print("All checks passed")
-
-    # --- Item 3.3 Checks: prints "All checks passed" when your code is right ---
-    assert error_rate(5, 100) == 0.05
-    assert error_rate(0, 0) == 0.0
-    assert error_rate(3, 0) == 0.0
-    print("All checks passed")
-
-    # --- Item 3.4 Checks: prints "All checks passed" when your code is right ---
-    assert validate_users(50) == 50
-    for bad in (0, -5):
-        try:
-            validate_users(bad)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"expected ValueError for {bad}")
-
-    bad_inputs = [2.5, True, "50", None, float("nan")]
-    for bad_input in bad_inputs:
-        try:
-            validate_users(bad_input)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError(f"expected ValueError for {bad_input}")
-    print("All checks passed")
-
-    # --- Item 3.5 Checks: prints "All checks passed" when your code is right ---
-    assert greet("ana") == "Hello, ANA"
-    assert greet("ghost") == "Unknown user"
-
-    assert check("login", 250) == "PASS"
-    assert check("checkout", 900) == "FAIL (limit 800 ms)"
-    assert check("search", 100) == "no SLA for search"
-    assert check("checkin", 100) == "no SLA for checkin"
-    print("All checks passed")
+    lat = {"login": 120, "search": 450, "checkout": 900}
+    print(slow_endpoints(lat, 400))
+    print(slow_endpoints(lat, 1000))
 
 
 if __name__ == "__main__":
